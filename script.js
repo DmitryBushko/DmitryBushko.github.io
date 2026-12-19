@@ -165,14 +165,12 @@ async function pullFromSheet(showMsg = false) {
       return;
     }
 
-    if (!data.ok) {
-      if (data.error === 'forbidden') {
-        setLocked(true);
-        return;
-      }
-      if (showMsg) showToast(`Ошибка: ${data.error || 'auth'}${data.message ? ' — ' + data.message : ''}`);
-      return;
-    }
+   if (!data.ok) {
+  if (data.reason) showToast(`Auth: ${data.reason}`);
+  if (data.error === 'forbidden') {
+    setLocked(true);
+    return;
+  }
 
     setLocked(false);
 
