@@ -285,7 +285,7 @@
       <button class="icon-btn" id="prevMonth">‹</button>
       <span id="monthLabel">Декабрь 2026</span>
       <button class="icon-btn" id="nextMonth">›</button>
-      <button class="icon-btn" id="refreshBtn" title="Обновить">↻</button>
+      <button class="icon-btn" id="refreshBtn" title="Синхронизировать">↻</button>
     </div>
   </header>
 
@@ -352,7 +352,8 @@
   </div>
 
   <script>
-    const STORAGE_KEY = 'couple_budget_miniapp_anon_v1';
+    const STORAGE_KEY = 'couple_budget_miniapp_anon_v2';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbzdZRC05963VVET75x-yCwaJWXdW1I1BmFS_lHGsutcplXcWFYQjSGC6o3Ocua2f_8uRQ/exec'; // ВСТАВЬТЕ ВАШУ ССЫЛКУ /exec
 
     const EXPENSE_CATEGORIES = [
       { id: 'rent', name: 'Аренда', mode: 'shared_auto', group: 'shared' },
@@ -441,6 +442,61 @@
 
     function saveState() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function getCurrentUserId() {
+      const tgId = window.Telegram?.WebApp?.initDataUnsafe?.user?.id;
+      if (tgId) return String(tgId);
+      return String(state.profiles[state.activeProfile].id || '');
+    }
+
+    async function pullFromSheet(showMsg = false) {
+      if (!API_URL || API_URL.includes('ВАШ_ID')) return;
+      const userId = getCurrentUserId();
+      if (!userId) return;
+
+      try {
+        const res = await fetch(`${API_URL}?action=pull&userId=${encodeURIComponent(userId)}`);
+        const data = await res.json();
+        if (!data.ok) {
+          if (data.error === 'forbidden') showToast('Нет доступа: ID не в белом списке');
+          return;
+        }
+
+        if (Array.isArray(data.transactions)) {
+          state.transactions = data.transactions.reverse();
+        }
+        if (Array.isArray(data.cart)) {
+          state.cart = data.cart;
+        }
+        if (data.state && data.state.savings) {
+          try {
+            state.savings = JSON.parse(data.state.savings);
+          } catch {}
+        }
+
+        saveState();
+        render();
+        if (showMsg) showToast('Синхронизировано с таблицей');
+      } catch {
+        if (showMsg) showToast('Ошибка связи с таблицей');
+      }
+    }
+
+    async function pushToSheet(payload) {
+      if (!API_URL || API_URL.includes('ВАШ_ID')) return;
+      const userId = getCurrentUserId();
+      if (!userId) return;
+
+      try {
+        await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ userId, ...payload })
+        });
+      } catch {
+        showToast('Сохранено локально (нет связи)');
+      }
     }
 
     function showToast(msg) {
@@ -619,6 +675,7 @@
 
       let mode = 'personal';
       let status = 'confirmed';
+      let personalOverflow = false;
 
       if (kind === 'expense') {
         mode = document.getElementById('txMode').value;
@@ -642,6 +699,7 @@
             const over = (amount - balances[actor].personal).toFixed(2);
             const ok = await askOverflow(`Личный остаток превышен на ${over}. Партнёру уйдёт уведомление о перерасходе. Продолжить?`);
             if (!ok) return;
+            personalOverflow = true;
             const partner = actor === 'boy' ? 'girl' : 'boy';
             state.notifications.unshift({
               id: 'n_' + Date.now(),
@@ -656,8 +714,7 @@
       const now = new Date();
       const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
       const txId = 'tx_' + Date.now();
-
-      state.transactions.unshift({
+      const newTx = {
         id: txId,
         date,
         time,
@@ -669,13 +726,31 @@
         amount,
         note,
         debtTarget
-      });
+      };
+
+      state.transactions.unshift(newTx);
 
       if (status === 'pending' && state.notifications[0]) {
         state.notifications[0].txId = txId;
       }
 
       saveState();
+
+      const partnerKey = actor === 'boy' ? 'girl' : 'boy';
+      const notifyTargetId = state.profiles[partnerKey].id;
+      const notifyText = status === 'pending'
+        ? `Запрос «Вместе»: ${category} — ${amount.toFixed(2)}`
+        : personalOverflow
+          ? `Уведомление: перерасход личного лимита (${category} — ${amount.toFixed(2)})`
+          : '';
+
+      pushToSheet({
+        action: 'add_tx',
+        tx: newTx,
+        notifyTargetId,
+        notifyText
+      });
+
       closeModal('txModal');
       render();
       showToast(status === 'pending' ? 'Отправлено на подтверждение партнёру' : 'Операция сохранена');
@@ -788,6 +863,7 @@
       if (!Number.isNaN(cur) && cur >= 0) state.savings.current = cur;
       if (!Number.isNaN(tgt) && tgt > 0) state.savings.target = tgt;
       saveState();
+      pushToSheet({ action: 'sync_state', savings: state.savings });
       render();
       showToast('Накопления обновлены');
     }
@@ -838,7 +914,7 @@
     function moveCartToExpenses() {
       const today = todayISO();
       for (const it of state.cart) {
-        state.transactions.unshift({
+        const tx = {
           id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
           date: today,
           time: '19:00',
@@ -850,7 +926,9 @@
           amount: it.amount,
           note: `${it.name} (из корзины)`,
           debtTarget: ''
-        });
+        };
+        state.transactions.unshift(tx);
+        pushToSheet({ action: 'add_tx', tx });
       }
       state.cart = [];
       saveState();
@@ -1057,9 +1135,7 @@
     document.getElementById('prevMonth').addEventListener('click', () => shiftMonth(-1));
     document.getElementById('nextMonth').addEventListener('click', () => shiftMonth(1));
     document.getElementById('refreshBtn').addEventListener('click', () => {
-      state = loadState();
-      render();
-      showToast('Данные обновлены');
+      pullFromSheet(true);
     });
 
     document.getElementById('txCategory').addEventListener('change', onCategoryChange);
@@ -1086,6 +1162,7 @@
 
     syncTelegramUser();
     render();
+    pullFromSheet(false);
   </script>
 </body>
 </html>
