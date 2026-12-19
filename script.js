@@ -204,20 +204,43 @@ async function pushToSheet(payload) {
   if (!isAccessAllowed) return;
   if (!API_URL || API_URL.includes('ВАШ_ID')) return;
 
+  const initData = getInitData();
+  if (!initData) {
+    showToast('Нет initData (откройте из Telegram)');
+    return;
+  }
+
   try {
     const res = await fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ initData: getInitData(), ...payload })
+      body: JSON.stringify({ initData, ...payload })
     });
-    const data = await res.json().catch(() => ({ ok: true }));
-    if (data && data.ok === false && data.error === 'forbidden') {
-      setLocked(true);
+
+    const rawText = await res.text();
+    let data;
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      console.error('GAS non-JSON response:', rawText.slice(0, 300));
+      showToast('Ответ сервера не JSON (проверьте доступ Web App)');
+      return;
     }
-  } catch {
+
+    if (!data.ok) {
+      console.error('GAS error:', data);
+      if (data.error === 'forbidden') {
+        setLocked(true);
+      } else {
+        showToast(`Ошибка таблицы: ${data.error || 'unknown'}`);
+      }
+    }
+  } catch (err) {
+    console.error('pushToSheet network error:', err);
     showToast('Сохранено локально (нет связи)');
   }
 }
+
 
 function showToast(msg) {
   if (!isAccessAllowed) return;
