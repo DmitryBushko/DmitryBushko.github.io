@@ -222,21 +222,18 @@ async function pushToSheet(payload) {
     try {
       data = JSON.parse(rawText);
     } catch {
-      console.error('GAS non-JSON response:', rawText.slice(0, 300));
-      showToast('Ответ сервера не JSON (проверьте доступ Web App)');
+      showToast('Ответ сервера не JSON');
       return;
     }
 
     if (!data.ok) {
-      console.error('GAS error:', data);
       if (data.error === 'forbidden') {
         setLocked(true);
       } else {
-        showToast(`Ошибка таблицы: ${data.error || 'unknown'}`);
+        showToast(`Ошибка таблицы: ${data.error || 'unknown'}${data.message ? ' — ' + data.message : ''}`);
       }
     }
   } catch (err) {
-    console.error('pushToSheet network error:', err);
     showToast('Сохранено локально (нет связи)');
   }
 }
