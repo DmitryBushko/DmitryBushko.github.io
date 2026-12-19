@@ -47,6 +47,46 @@
       transition: background 0.25s ease, color 0.25s ease;
     }
 
+    body.locked .topbar,
+    body.locked #app,
+    body.locked .bottom-nav,
+    body.locked .modal-backdrop {
+      display: none !important;
+    }
+
+    .lock-screen {
+      display: none;
+      min-height: 100vh;
+      padding: 24px;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    body.locked .lock-screen {
+      display: flex;
+    }
+    .lock-card {
+      max-width: 420px;
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 20px;
+    }
+    .lock-icon { font-size: 42px; margin-bottom: 10px; }
+    .lock-title { font-size: 22px; font-weight: 800; margin: 0 0 8px; }
+    .lock-desc { font-size: 14px; color: var(--muted); line-height: 1.5; margin: 0 0 14px; }
+    .lock-id {
+      display: inline-block;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+
     .topbar {
       position: sticky;
       top: 0;
@@ -276,6 +316,16 @@
   </style>
 </head>
 <body data-theme="boy">
+  <section class="lock-screen" id="lockScreen" aria-live="polite">
+    <div class="lock-card">
+      <div class="lock-icon">🔒</div>
+      <h1 class="lock-title">Доступ закрыт</h1>
+      <p class="lock-desc">Это приватное приложение для двоих. Ваш Telegram ID не входит в список разрешённых пользователей.</p>
+      <div class="lock-id" id="lockDetectedId">ID не определён</div>
+      <button class="btn btn-ghost" style="width:100%;" onclick="closeTelegramApp()">Закрыть</button>
+    </div>
+  </section>
+
   <header class="topbar">
     <div class="profile-badge" id="profileBadge">
       <span class="dot"></span>
@@ -352,8 +402,10 @@
   </div>
 
   <script>
-    const STORAGE_KEY = 'couple_budget_miniapp_anon_v2';
+    const STORAGE_KEY = 'couple_budget_miniapp_anon_v3';
     const API_URL = 'https://script.google.com/macros/s/AKfycbzdZRC05963VVET75x-yCwaJWXdW1I1BmFS_lHGsutcplXcWFYQjSGC6o3Ocua2f_8uRQ/exec'; // ВСТАВЬТЕ ВАШУ ССЫЛКУ /exec
+    // Укажите числовые Telegram ID обоих участников. Если массив пуст — блокировка отключена.
+    const ALLOWED_USER_IDS = ['625107390'];
 
     const EXPENSE_CATEGORIES = [
       { id: 'rent', name: 'Аренда', mode: 'shared_auto', group: 'shared' },
@@ -429,6 +481,7 @@
     let state = loadState();
     let pendingTxDraft = null;
     let pendingOverflowResolver = null;
+    let isAccessAllowed = true;
 
     function loadState() {
       try {
@@ -444,6 +497,42 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     }
 
+    function getAllowedIds() {
+      const configured = ALLOWED_USER_IDS.map(String).filter(Boolean);
+      const profileIds = [state.profiles?.boy?.id, state.profiles?.girl?.id].map(String).filter(Boolean);
+      return Array.from(new Set([...configured, ...profileIds]));
+    }
+
+    function enforceAccessGate() {
+      const tg = window.Telegram?.WebApp;
+      const tgId = tg?.initDataUnsafe?.user?.id ? String(tg.initDataUnsafe.user.id) : '';
+      const allowed = getAllowedIds();
+
+      // Если список разрешённых ID ещё не задан — не блокируем запуск.
+      if (!allowed.length) {
+        isAccessAllowed = true;
+        document.body.classList.remove('locked');
+        return true;
+      }
+
+      const ok = Boolean(tgId && allowed.includes(tgId));
+      isAccessAllowed = ok;
+
+      if (!ok) {
+        document.body.classList.add('locked');
+        document.getElementById('lockDetectedId').textContent = tgId ? `Ваш ID: ${tgId}` : 'Telegram ID не передан';
+        return false;
+      }
+
+      document.body.classList.remove('locked');
+      return true;
+    }
+
+    function closeTelegramApp() {
+      const tg = window.Telegram?.WebApp;
+      if (tg?.close) tg.close();
+    }
+
     function getCurrentUserId() {
       const tgId = window.Telegram?.WebApp?.initDataUnsafe?.user?.id;
       if (tgId) return String(tgId);
@@ -451,6 +540,7 @@
     }
 
     async function pullFromSheet(showMsg = false) {
+      if (!isAccessAllowed) return;
       if (!API_URL || API_URL.includes('ВАШ_ID')) return;
       const userId = getCurrentUserId();
       if (!userId) return;
@@ -484,6 +574,7 @@
     }
 
     async function pushToSheet(payload) {
+      if (!isAccessAllowed) return;
       if (!API_URL || API_URL.includes('ВАШ_ID')) return;
       const userId = getCurrentUserId();
       if (!userId) return;
@@ -500,6 +591,7 @@
     }
 
     function showToast(msg) {
+      if (!isAccessAllowed) return;
       const el = document.getElementById('toast');
       el.textContent = msg;
       el.classList.add('show');
@@ -1074,6 +1166,7 @@
       state.profiles.boy.id = document.getElementById('boyIdInput').value.trim();
       state.profiles.girl.id = document.getElementById('girlIdInput').value.trim();
       saveState();
+      enforceAccessGate();
       showToast('ID сохранены');
     }
 
@@ -1107,6 +1200,8 @@
     }
 
     function render() {
+      if (!enforceAccessGate()) return;
+
       const profile = state.profiles[state.activeProfile];
       document.body.dataset.theme = state.activeProfile;
       document.getElementById('profileName').textContent = `${profile.firstName} ${profile.lastName}`.trim();
@@ -1161,8 +1256,10 @@
     });
 
     syncTelegramUser();
-    render();
-    pullFromSheet(false);
+    if (enforceAccessGate()) {
+      render();
+      pullFromSheet(false);
+    }
   </script>
 </body>
 </html>
