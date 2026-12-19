@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Семейный бюджет — Telegram Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #0f141c;
+      --surface: #171f2b;
+      --surface-2: #1f2a3a;
+      --text: #eef3f8;
+      --muted: #93a3b8;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --danger: #ef4444;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --border: rgba(255, 255, 255, 0.08);
+      --radius: 16px;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body[data-theme="girl"] {
+      --bg: #fdf4f8;
+      --surface: #ffffff;
+      --surface-2: #fcebf3;
+      --text: #3a2330;
+      --muted: #8b6679;
+      --accent: #e86ca3;
+      --accent-soft: rgba(232, 108, 163, 0.16);
+      --danger: #e11d48;
+      --ok: #10b981;
+      --warn: #d97706;
+      --border: rgba(232, 108, 163, 0.18);
+      --radius: 22px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 86px;
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: color-mix(in srgb, var(--surface) 92%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .profile-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--ok);
+    }
+
+    .month-nav {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .icon-btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .container { padding: 14px 16px; max-width: 720px; margin: 0 auto; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+
+    .card-title { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+    .big-num { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; }
+    .row { display: flex; gap: 10px; }
+    .col { flex: 1; }
+
+    .expandable {
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+    .expandable:active { transform: scale(0.99); }
+    .expand-body {
+      max-height: 0;
+      overflow: hidden;
+      transition: max-height 0.3s ease, opacity 0.25s ease;
+      opacity: 0;
+    }
+    .expand-body.open {
+      max-height: 260px;
+      opacity: 1;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .sub-line {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      margin: 5px 0;
+    }
+
+    .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+    .btn {
+      border: none;
+      border-radius: 14px;
+      padding: 13px 14px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      color: #fff;
+    }
+    .btn-expense { background: var(--danger); }
+    .btn-income { background: var(--ok); }
+    .btn-primary { background: var(--accent); width: 100%; }
+    .btn-ghost {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .tx-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+      gap: 10px;
+    }
+    .tx-item:last-child { border-bottom: none; }
+    .tx-meta { font-size: 12px; color: var(--muted); }
+    .tx-amt { font-weight: 700; white-space: nowrap; }
+    .pos { color: var(--ok); }
+    .neg { color: var(--danger); }
+
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+    .chip {
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .chip.active { background: var(--accent); color: #fff; border-color: transparent; }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 14px;
+      margin-bottom: 10px;
+      font-family: inherit;
+    }
+
+    .progress {
+      height: 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      overflow: hidden;
+      margin: 8px 0;
+    }
+    .progress > div {
+      height: 100%;
+      background: var(--accent);
+      transition: width 0.3s ease;
+    }
+
+    .bottom-nav {
+      position: fixed;
+      left: 0; right: 0; bottom: 0;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 6px 4px env(safe-area-inset-bottom);
+      z-index: 25;
+    }
+    .nav-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 11px;
+      padding: 6px 2px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .nav-btn.active { color: var(--accent); font-weight: 700; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.6);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 720px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border-radius: 22px 22px 0 0;
+      padding: 18px 16px 28px;
+      border-top: 1px solid var(--border);
+    }
+
+    .toast {
+      position: fixed;
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 13px;
+      z-index: 80;
+      display: none;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.25);
+    }
+    .toast.show { display: block; }
+
+    .bar-row { margin-bottom: 10px; }
+    .bar-head { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+    .bar-track { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--accent); }
+  </style>
+</head>
+<body data-theme="boy">
+  <header class="topbar">
+    <div class="profile-badge" id="profileBadge">
+      <span class="dot"></span>
+      <span id="profileName">Загрузка...</span>
+    </div>
+    <div class="month-nav">
+      <button class="icon-btn" id="prevMonth">‹</button>
+      <span id="monthLabel">Декабрь 2026</span>
+      <button class="icon-btn" id="nextMonth">›</button>
+      <button class="icon-btn" id="refreshBtn" title="Обновить">↻</button>
+    </div>
+  </header>
+
+  <div class="toast" id="toast"></div>
+
+  <main class="container" id="app"></main>
+
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-tab="overview">🏠<span>Обзор</span></button>
+    <button class="nav-btn" data-tab="cart">🛒<span>Корзина</span></button>
+    <button class="nav-btn" data-tab="history">🕒<span>История</span></button>
+    <button class="nav-btn" data-tab="report">📊<span>Отчёт</span></button>
+  </nav>
+
+  <!-- Модалка добавления операции -->
+  <div class="modal-backdrop" id="txModal">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 id="txModalTitle" style="margin:0;">Новая операция</h3>
+        <button class="icon-btn" onclick="closeModal('txModal')">Закрыть</button>
+      </div>
+      <form id="txForm">
+        <input type="number" step="0.01" min="0.01" id="txAmount" placeholder="Сумма" required />
+        <select id="txCategory"></select>
+        <input type="text" id="txCustomCategory" placeholder="Укажите название (для «Другое»)" style="display:none;" />
+        <div id="txModeWrap" style="display:none;">
+          <select id="txMode">
+            <option value="shared_auto">Общее (без подтверждения)</option>
+            <option value="shared_confirm">Вместе (запрос на подтверждение)</option>
+            <option value="personal">Личное (без запроса)</option>
+          </select>
+        </div>
+        <input type="text" id="txDebtTarget" placeholder="Кому дали в долг / от кого возврат" style="display:none;" />
+        <input type="date" id="txDate" required />
+        <div class="tx-meta" style="margin-top:-6px;margin-bottom:10px;">По умолчанию — сегодня</div>
+        <input type="text" id="txNote" placeholder="Комментарий (необязательно)" />
+        <button class="btn btn-primary" type="submit">Сохранить</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Модалка перелива / перерасхода -->
+  <div class="modal-backdrop" id="overflowModal">
+    <div class="modal">
+      <h3 style="margin-top:0;">Предупреждение по балансу</h3>
+      <p id="overflowText" style="line-height:1.5;"></p>
+      <div class="row">
+        <button class="btn btn-ghost col" id="overflowCancel">Отменить</button>
+        <button class="btn btn-primary col" id="overflowConfirm">Подтвердить и списать</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модалка отчёта для ИИ -->
+  <div class="modal-backdrop" id="reportModal">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;">Полный отчёт для ИИ-анализа</h3>
+        <button class="icon-btn" onclick="closeModal('reportModal')">Закрыть</button>
+      </div>
+      <textarea id="aiReportText" rows="18" readonly style="font-size:12px;line-height:1.45;"></textarea>
+      <button class="btn btn-primary" id="copyReportBtn">Скопировать отчёт</button>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'couple_budget_miniapp_anon_v1';
+
+    const EXPENSE_CATEGORIES = [
+      { id: 'rent', name: 'Аренда', mode: 'shared_auto', group: 'shared' },
+      { id: 'utilities', name: 'Коммуналка', mode: 'shared_auto', group: 'shared' },
+      { id: 'internet', name: 'Домашний и мобильный интернет', mode: 'shared_auto', group: 'shared' },
+      { id: 'mobile', name: 'Мобильная связь', mode: 'shared_auto', group: 'shared' },
+      { id: 'canteen', name: 'Обеды в столовой / на работе', mode: 'shared_auto', group: 'shared' },
+      { id: 'groceries_base', name: 'Продукты домой (база)', mode: 'shared_auto', group: 'shared' },
+      { id: 'cleaning_base', name: 'Уборка и бытовая химия (база)', mode: 'shared_auto', group: 'shared' },
+      { id: 'transport_base', name: 'Проезд / топливо (быт)', mode: 'shared_auto', group: 'shared' },
+
+      { id: 'home_big', name: 'Крупные покупки в дом', mode: 'shared_confirm', group: 'confirm' },
+      { id: 'appliances', name: 'Техника и мебель', mode: 'shared_confirm', group: 'confirm' },
+      { id: 'delivery', name: 'Доставка / кафе / рестораны', mode: 'shared_confirm', group: 'confirm' },
+      { id: 'travel', name: 'Путешествия и отдых', mode: 'shared_confirm', group: 'confirm' },
+      { id: 'gifts_shared', name: 'Подарки общие', mode: 'shared_confirm', group: 'confirm' },
+      { id: 'subs_shared', name: 'Подписки общие', mode: 'shared_confirm', group: 'confirm' },
+      { id: 'auto_repair', name: 'Ремонт / авто-расходы', mode: 'shared_confirm', group: 'confirm' },
+
+      { id: 'skincare', name: 'Уход и косметика', mode: 'personal', group: 'personal' },
+      { id: 'clothes', name: 'Одежда и обувь', mode: 'personal', group: 'personal' },
+      { id: 'coffee', name: 'Кофе / перекусы вне дома', mode: 'personal', group: 'personal' },
+      { id: 'hobby', name: 'Хобби и игры', mode: 'personal', group: 'personal' },
+      { id: 'salon', name: 'Стрижка / салон', mode: 'personal', group: 'personal' },
+      { id: 'subs_personal', name: 'Личные подписки', mode: 'personal', group: 'personal' },
+      { id: 'debt_give', name: 'Дача в долг', mode: 'personal', group: 'debt' },
+
+      { id: 'other', name: 'Другое', mode: 'shared_confirm', group: 'confirm' }
+    ];
+
+    const INCOME_CATEGORIES = [
+      { id: 'salary', name: 'Зарплата (з/п)', external: true },
+      { id: 'side', name: 'Допзаработок', external: true },
+      { id: 'gift', name: 'Подарок', external: true },
+      { id: 'from_partner', name: 'От партнёра', external: false },
+      { id: 'debt_return', name: 'Возврат долга', external: false },
+      { id: 'income_other', name: 'Другое', external: true }
+    ];
+
+    const CART_CATEGORIES = [
+      'Продукты домой',
+      'Уборка и бытовая химия',
+      'Уход и косметика',
+      'Кофе / перекусы',
+      'Техника и мелочи для дома',
+      'Одежда',
+      'Подарки / цветы',
+      'Аптека',
+      'Другое'
+    ];
+
+    function defaultState() {
+      const now = new Date();
+      const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      return {
+        activeProfile: 'boy',
+        currentMonth: ym,
+        activeTab: 'overview',
+        historyFilter: 'all',
+        historySearch: '',
+        expandedCards: { total: false, boy: false, girl: false },
+        profiles: {
+          boy: { id: '', firstName: 'Профиль 1', lastName: '', personalLimit: 500, sharedPool: 0, personalPool: 0 },
+          girl: { id: '', firstName: 'Профиль 2', lastName: '', personalLimit: 700, sharedPool: 0, personalPool: 0 }
+        },
+        savings: { current: 0, target: 10000 },
+        cart: [],
+        notifications: [],
+        transactions: []
+      };
+    }
+
+    let state = loadState();
+    let pendingTxDraft = null;
+    let pendingOverflowResolver = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return defaultState();
+        return { ...defaultState(), ...JSON.parse(raw) };
+      } catch {
+        return defaultState();
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove('show'), 2800);
+    }
+
+    function todayISO() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function formatMonthLabel(ym) {
+      const [y, m] = ym.split('-').map(Number);
+      const names = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+      return `${names[m - 1]} ${y} г.`;
+    }
+
+    function shiftMonth(delta) {
+      const [y, m] = state.currentMonth.split('-').map(Number);
+      const d = new Date(y, m - 1 + delta, 1);
+      state.currentMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      saveState();
+      render();
+    }
+
+    function syncTelegramUser() {
+      const tg = window.Telegram?.WebApp;
+      if (tg) {
+        tg.ready();
+        tg.expand();
+        const u = tg.initDataUnsafe?.user;
+        if (u?.id) {
+          const idStr = String(u.id);
+          if (state.profiles.boy.id && state.profiles.boy.id === idStr) {
+            state.activeProfile = 'boy';
+            if (u.first_name) state.profiles.boy.firstName = u.first_name;
+            if (u.last_name !== undefined) state.profiles.boy.lastName = u.last_name || '';
+          } else if (state.profiles.girl.id && state.profiles.girl.id === idStr) {
+            state.activeProfile = 'girl';
+            if (u.first_name) state.profiles.girl.firstName = u.first_name;
+            if (u.last_name !== undefined) state.profiles.girl.lastName = u.last_name || '';
+          }
+        }
+      }
+    }
+
+    function computeBalances() {
+      const res = {
+        boy: { total: 0, shared: 0, personal: 0, spentMonth: 0, externalIncome: 0, debtGiven: 0, debtReturned: 0, transfersIn: 0 },
+        girl: { total: 0, shared: 0, personal: 0, spentMonth: 0, externalIncome: 0, debtGiven: 0, debtReturned: 0, transfersIn: 0 }
+      };
+
+      res.boy.shared = state.profiles.boy.sharedPool;
+      res.boy.personal = state.profiles.boy.personalPool;
+      res.girl.shared = state.profiles.girl.sharedPool;
+      res.girl.personal = state.profiles.girl.personalPool;
+
+      for (const t of state.transactions) {
+        if (t.status === 'cancelled') continue;
+        const actor = res[t.actor] ? t.actor : 'boy';
+        const inMonth = t.date.startsWith(state.currentMonth);
+
+        if (t.kind === 'income') {
+          if (t.category === 'От партнёра') {
+            const target = actor === 'boy' ? 'girl' : 'boy';
+            res[target].personal += t.amount;
+            if (inMonth) res[target].transfersIn += t.amount;
+          } else if (t.category === 'Возврат долга') {
+            res[actor].personal += t.amount;
+            if (inMonth) res[actor].debtReturned += t.amount;
+          } else {
+            res[actor].shared += Math.round(t.amount * 0.5);
+            res[actor].personal += t.amount - Math.round(t.amount * 0.5);
+            if (inMonth) res[actor].externalIncome += t.amount;
+          }
+        } else if (t.kind === 'expense') {
+          if (t.status === 'pending') continue;
+          if (inMonth) {
+            res[actor].spentMonth += t.amount;
+            if (t.category === 'Дача в долг') res[actor].debtGiven += t.amount;
+          }
+          if (t.mode === 'personal') {
+            res[actor].personal -= t.amount;
+          } else {
+            res[actor].shared -= t.amount;
+          }
+        }
+      }
+
+      for (const p of ['boy', 'girl']) {
+        if (res[p].shared < 0) {
+          const deficit = Math.abs(res[p].shared);
+          res[p].shared = 0;
+          res[p].personal -= deficit;
+        }
+        if (res[p].personal < 0) res[p].personal = 0;
+        res[p].total = res[p].shared + res[p].personal;
+      }
+
+      return res;
+    }
+
+    function openTxModal(kind) {
+      pendingTxDraft = { kind };
+      document.getElementById('txModalTitle').textContent = kind === 'income' ? '+ Доход' : '− Расход';
+      document.getElementById('txAmount').value = '';
+      document.getElementById('txNote').value = '';
+      document.getElementById('txCustomCategory').value = '';
+      document.getElementById('txCustomCategory').style.display = 'none';
+      document.getElementById('txDebtTarget').value = '';
+      document.getElementById('txDebtTarget').style.display = 'none';
+      document.getElementById('txDate').value = todayISO();
+
+      const sel = document.getElementById('txCategory');
+      sel.innerHTML = '';
+      const list = kind === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+      list.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c.name;
+        opt.textContent = kind === 'expense'
+          ? `${c.name} (${c.mode === 'shared_auto' ? 'Общее' : c.mode === 'shared_confirm' ? 'Вместе' : 'Личное'})`
+          : c.name;
+        sel.appendChild(opt);
+      });
+
+      const modeWrap = document.getElementById('txModeWrap');
+      modeWrap.style.display = kind === 'expense' ? 'block' : 'none';
+      if (kind === 'expense') onCategoryChange();
+
+      document.getElementById('txModal').classList.add('open');
+    }
+
+    function onCategoryChange() {
+      const val = document.getElementById('txCategory').value;
+      const cat = EXPENSE_CATEGORIES.find(c => c.name === val);
+      document.getElementById('txCustomCategory').style.display = val === 'Другое' ? 'block' : 'none';
+      document.getElementById('txDebtTarget').style.display = (val === 'Дача в долг' || val === 'Возврат долга') ? 'block' : 'none';
+      if (cat && pendingTxDraft?.kind === 'expense') {
+        document.getElementById('txMode').value = cat.mode;
+      }
+    }
+
+    function askOverflow(message) {
+      return new Promise(resolve => {
+        pendingOverflowResolver = resolve;
+        document.getElementById('overflowText').textContent = message;
+        document.getElementById('overflowModal').classList.add('open');
+      });
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove('open');
+    }
+
+    async function handleTxSubmit(e) {
+      e.preventDefault();
+      const kind = pendingTxDraft?.kind || 'expense';
+      const amount = parseFloat(document.getElementById('txAmount').value);
+      if (!amount || amount <= 0) return;
+
+      let category = document.getElementById('txCategory').value;
+      if (category === 'Другое') {
+        const custom = document.getElementById('txCustomCategory').value.trim();
+        category = custom ? `Другое: ${custom}` : 'Другое';
+      }
+
+      const date = document.getElementById('txDate').value || todayISO();
+      const note = document.getElementById('txNote').value.trim();
+      const debtTarget = document.getElementById('txDebtTarget').value.trim();
+      const actor = state.activeProfile;
+      const balances = computeBalances();
+
+      let mode = 'personal';
+      let status = 'confirmed';
+
+      if (kind === 'expense') {
+        mode = document.getElementById('txMode').value;
+        if (mode === 'shared_confirm') {
+          status = 'pending';
+          const partner = actor === 'boy' ? 'girl' : 'boy';
+          state.notifications.unshift({
+            id: 'n_' + Date.now(),
+            forProfile: partner,
+            text: `Запрос на «Вместе»: ${category} — ${amount.toFixed(2)}`,
+            txId: null
+          });
+        } else if (mode === 'shared_auto') {
+          if (amount > balances[actor].shared) {
+            const deficit = (amount - balances[actor].shared).toFixed(2);
+            const ok = await askOverflow(`Общих средств не хватает. ${deficit} уйдёт из личных средств. Подтвердить?`);
+            if (!ok) return;
+          }
+        } else if (mode === 'personal') {
+          if (amount > balances[actor].personal) {
+            const over = (amount - balances[actor].personal).toFixed(2);
+            const ok = await askOverflow(`Личный остаток превышен на ${over}. Партнёру уйдёт уведомление о перерасходе. Продолжить?`);
+            if (!ok) return;
+            const partner = actor === 'boy' ? 'girl' : 'boy';
+            state.notifications.unshift({
+              id: 'n_' + Date.now(),
+              forProfile: partner,
+              text: `Уведомление: перерасход личного лимита на ${over} (${category})`,
+              txId: null
+            });
+          }
+        }
+      }
+
+      const now = new Date();
+      const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const txId = 'tx_' + Date.now();
+
+      state.transactions.unshift({
+        id: txId,
+        date,
+        time,
+        actor,
+        kind,
+        category,
+        mode,
+        status,
+        amount,
+        note,
+        debtTarget
+      });
+
+      if (status === 'pending' && state.notifications[0]) {
+        state.notifications[0].txId = txId;
+      }
+
+      saveState();
+      closeModal('txModal');
+      render();
+      showToast(status === 'pending' ? 'Отправлено на подтверждение партнёру' : 'Операция сохранена');
+    }
+
+    function confirmPending(txId, accept) {
+      const tx = state.transactions.find(t => t.id === txId);
+      if (!tx) return;
+      tx.status = accept ? 'confirmed' : 'cancelled';
+      state.notifications = state.notifications.filter(n => n.txId !== txId);
+      saveState();
+      render();
+      showToast(accept ? 'Совместная трата подтверждена' : 'Совместная трата отменена');
+    }
+
+    function renderOverview(balances) {
+      const isGirl = state.activeProfile === 'girl';
+      const me = balances[state.activeProfile];
+      const partnerKey = state.activeProfile === 'boy' ? 'girl' : 'boy';
+      const partner = balances[partnerKey];
+      const totalPair = me.total + partner.total;
+      const pct = Math.min(100, Math.round((state.savings.current / Math.max(1, state.savings.target)) * 100));
+
+      const myNotifs = state.notifications.filter(n => n.forProfile === state.activeProfile);
+      const pendingItems = state.transactions.filter(t => t.status === 'pending' && t.actor !== state.activeProfile);
+
+      let notifHtml = '';
+      if (pendingItems.length) {
+        notifHtml += `<div class="card"><strong>На подтверждении</strong>` + pendingItems.map(t => `
+          <div class="tx-item">
+            <div>
+              <div><strong>${t.category}</strong> — ${t.amount.toFixed(2)}</div>
+              <div class="tx-meta">${t.date} ${t.note || ''}</div>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button class="icon-btn" onclick="confirmPending('${t.id}', true)">✓</button>
+              <button class="icon-btn" onclick="confirmPending('${t.id}', false)">✕</button>
+            </div>
+          </div>
+        `).join('') + `</div>`;
+      }
+      if (myNotifs.length) {
+        notifHtml += `<div class="card">` + myNotifs.map(n => `<div class="tx-meta" style="margin:4px 0;">🔔 ${n.text}</div>`).join('') + `</div>`;
+      }
+
+      const cardBoy = `
+        <div class="card expandable" onclick="toggleExpand('boy')">
+          <div class="card-title">${isGirl ? 'Деньги партнёра (' + state.profiles.boy.firstName + ')' : state.profiles.boy.firstName}</div>
+          <div class="big-num">${balances.boy.total.toFixed(2)}</div>
+          <div class="expand-body ${state.expandedCards.boy ? 'open' : ''}">
+            <div class="sub-line"><span>Общие / на быт:</span><strong>${balances.boy.shared.toFixed(2)}</strong></div>
+            <div class="sub-line"><span>Личное (остаток):</span><strong>${balances.boy.personal.toFixed(2)} / ${state.profiles.boy.personalLimit}</strong></div>
+            <div class="sub-line"><span>Потрачено за месяц:</span><span class="neg">${balances.boy.spentMonth.toFixed(2)}</span></div>
+          </div>
+        </div>
+      `;
+
+      const cardGirl = `
+        <div class="card expandable" onclick="toggleExpand('girl')">
+          <div class="card-title">${isGirl ? 'Мои деньги всего ✨' : state.profiles.girl.firstName}</div>
+          <div class="big-num">${balances.girl.total.toFixed(2)}</div>
+          <div class="expand-body ${state.expandedCards.girl ? 'open' : ''}">
+            <div class="sub-line"><span>Общие / на быт:</span><strong>${balances.girl.shared.toFixed(2)}</strong></div>
+            <div class="sub-line"><span>Личное (остаток):</span><strong>${balances.girl.personal.toFixed(2)} / ${state.profiles.girl.personalLimit}</strong></div>
+            <div class="sub-line"><span>Потрачено за месяц:</span><span class="neg">${balances.girl.spentMonth.toFixed(2)}</span></div>
+          </div>
+        </div>
+      `;
+
+      return `
+        ${notifHtml}
+        <div class="card expandable" onclick="toggleExpand('total')">
+          <div class="card-title">${isGirl ? 'У нас всего 💕' : 'Всего денег сейчас'}</div>
+          <div class="big-num">${totalPair.toFixed(2)}</div>
+          <div class="expand-body ${state.expandedCards.total ? 'open' : ''}">
+            <div class="sub-line"><span>Ваш текущий баланс:</span><strong>${me.total.toFixed(2)}</strong></div>
+            <div class="sub-line"><span>Баланс партнёра:</span><strong>${partner.total.toFixed(2)}</strong></div>
+          </div>
+        </div>
+        ${isGirl ? cardGirl + cardBoy : cardBoy + cardGirl}
+        <div class="actions">
+          <button class="btn btn-expense" onclick="openTxModal('expense')">− Расход</button>
+          <button class="btn btn-income" onclick="openTxModal('income')">+ Доход</button>
+        </div>
+        <div class="card">
+          <div class="card-title">${isGirl ? 'Копилочка 🌸' : 'Накопления'}</div>
+          <div style="display:flex;justify-content:space-between;font-weight:700;">
+            <span>${state.savings.current.toFixed(2)}</span>
+            <span>Цель: ${state.savings.target.toFixed(2)} (${pct}%)</span>
+          </div>
+          <div class="progress"><div style="width:${pct}%"></div></div>
+          <div class="row">
+            <input type="number" id="savCurrentInput" value="${state.savings.current}" placeholder="Текущая сумма" />
+            <input type="number" id="savTargetInput" value="${state.savings.target}" placeholder="Цель" />
+          </div>
+          <button class="btn btn-ghost" style="width:100%;" onclick="saveSavings()">Обновить цифры</button>
+        </div>
+      `;
+    }
+
+    function toggleExpand(key) {
+      state.expandedCards[key] = !state.expandedCards[key];
+      saveState();
+      render();
+    }
+
+    function saveSavings() {
+      const cur = parseFloat(document.getElementById('savCurrentInput').value);
+      const tgt = parseFloat(document.getElementById('savTargetInput').value);
+      if (!Number.isNaN(cur) && cur >= 0) state.savings.current = cur;
+      if (!Number.isNaN(tgt) && tgt > 0) state.savings.target = tgt;
+      saveState();
+      render();
+      showToast('Накопления обновлены');
+    }
+
+    function renderCart() {
+      const opts = CART_CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('');
+      const itemsHtml = state.cart.length ? state.cart.map((it, idx) => `
+        <div class="tx-item">
+          <div>
+            <div><strong>${it.name}</strong> — ${it.amount.toFixed(2)}</div>
+            <div class="tx-meta">${it.category}</div>
+          </div>
+          <button class="icon-btn" onclick="removeCartItem(${idx})">✕</button>
+        </div>
+      `).join('') : '<div class="tx-meta">Корзина пуста</div>';
+
+      return `
+        <div class="card">
+          <h3 style="margin-top:0;">Корзина для магазина</h3>
+          <input type="text" id="cartName" placeholder="Что берём (например, молоко, хлеб)" />
+          <input type="number" step="0.01" id="cartAmount" placeholder="Цена" />
+          <select id="cartCat">${opts}</select>
+          <button class="btn btn-primary" onclick="addCartItem()">Добавить в корзину</button>
+        </div>
+        <div class="card">
+          ${itemsHtml}
+          ${state.cart.length ? `<button class="btn btn-income" style="width:100%;margin-top:12px;" onclick="moveCartToExpenses()">Перенести всё в расходы</button>` : ''}
+        </div>
+      `;
+    }
+
+    function addCartItem() {
+      const name = document.getElementById('cartName').value.trim();
+      const amount = parseFloat(document.getElementById('cartAmount').value);
+      const category = document.getElementById('cartCat').value || 'Продукты домой';
+      if (!name || !amount || amount <= 0) return;
+      state.cart.push({ name, amount, category });
+      saveState();
+      render();
+    }
+
+    function removeCartItem(idx) {
+      state.cart.splice(idx, 1);
+      saveState();
+      render();
+    }
+
+    function moveCartToExpenses() {
+      const today = todayISO();
+      for (const it of state.cart) {
+        state.transactions.unshift({
+          id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          date: today,
+          time: '19:00',
+          actor: state.activeProfile,
+          kind: 'expense',
+          category: it.category === 'Продукты домой' ? 'Продукты домой (база)' : it.category,
+          mode: 'shared_auto',
+          status: 'confirmed',
+          amount: it.amount,
+          note: `${it.name} (из корзины)`,
+          debtTarget: ''
+        });
+      }
+      state.cart = [];
+      saveState();
+      render();
+      showToast('Корзина перенесена в расходы');
+    }
+
+    function renderHistory() {
+      const filters = [
+        ['all', 'Все'],
+        ['mine', 'Мои'],
+        ['partner', 'Партнёра'],
+        ['income', 'Доходы'],
+        ['expense', 'Расходы'],
+        ['pending', 'На согласовании']
+      ];
+
+      const list = state.transactions.filter(t => {
+        if (state.historyFilter === 'mine' && t.actor !== state.activeProfile) return false;
+        if (state.historyFilter === 'partner' && t.actor === state.activeProfile) return false;
+        if (state.historyFilter === 'income' && t.kind !== 'income') return false;
+        if (state.historyFilter === 'expense' && t.kind !== 'expense') return false;
+        if (state.historyFilter === 'pending' && t.status !== 'pending') return false;
+        if (state.historySearch) {
+          const q = state.historySearch.toLowerCase();
+          const hay = `${t.category} ${t.note} ${t.debtTarget}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      return `
+        <div class="card">
+          <div class="chips">
+            ${filters.map(([k, l]) => `<button class="chip ${state.historyFilter === k ? 'active' : ''}" onclick="setHistoryFilter('${k}')">${l}</button>`).join('')}
+          </div>
+          <input type="text" placeholder="Поиск по категории или комментарию..." value="${state.historySearch}" oninput="setHistorySearch(this.value)" />
+        </div>
+        <div class="card">
+          ${list.length ? list.map(t => `
+            <div class="tx-item">
+              <div>
+                <div><strong>${t.category}</strong> ${t.status === 'pending' ? '<span class="tx-meta">(ожидает)</span>' : t.status === 'cancelled' ? '<span class="tx-meta">(отменено)</span>' : ''}</div>
+                <div class="tx-meta">${t.date} ${t.time || ''} • ${state.profiles[t.actor].firstName} ${t.note ? '• ' + t.note : ''} ${t.debtTarget ? '• ' + t.debtTarget : ''}</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span class="tx-amt ${t.kind === 'income' ? 'pos' : 'neg'}">${t.kind === 'income' ? '+' : '−'}${t.amount.toFixed(2)}</span>
+                <button class="icon-btn" onclick="deleteTx('${t.id}')">🗑</button>
+              </div>
+            </div>
+          `).join('') : '<div class="tx-meta">Записей нет</div>'}
+        </div>
+      `;
+    }
+
+    function setHistoryFilter(f) { state.historyFilter = f; render(); }
+    function setHistorySearch(q) { state.historySearch = q; render(); }
+    function deleteTx(id) {
+      state.transactions = state.transactions.filter(t => t.id !== id);
+      saveState();
+      render();
+    }
+
+    function buildMonthStats(ym) {
+      const txs = state.transactions.filter(t => t.date.startsWith(ym) && t.status !== 'cancelled');
+      let externalIncome = 0;
+      let expenses = 0;
+      let transfers = 0;
+      let debtGiven = 0;
+      let debtReturned = 0;
+      const byCat = {};
+      const byActor = { boy: { income: 0, expense: 0 }, girl: { income: 0, expense: 0 } };
+
+      for (const t of txs) {
+        if (t.status === 'pending') continue;
+        if (t.kind === 'income') {
+          if (t.category === 'От партнёра') {
+            transfers += t.amount;
+          } else if (t.category === 'Возврат долга') {
+            debtReturned += t.amount;
+          } else {
+            externalIncome += t.amount;
+            byActor[t.actor].income += t.amount;
+          }
+        } else {
+          expenses += t.amount;
+          byActor[t.actor].expense += t.amount;
+          if (t.category === 'Дача в долг') debtGiven += t.amount;
+          byCat[t.category] = (byCat[t.category] || 0) + t.amount;
+        }
+      }
+
+      return { txs, externalIncome, expenses, transfers, debtGiven, debtReturned, byCat, byActor };
+    }
+
+    function renderReport() {
+      const s = buildMonthStats(state.currentMonth);
+      const cats = Object.entries(s.byCat).sort((a, b) => b[1] - a[1]);
+      const maxCat = cats[0]?.[1] || 1;
+
+      return `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <h3 style="margin:0;">Итог месяца</h3>
+            <button class="btn btn-primary" style="width:auto;padding:8px 14px;font-size:13px;" onclick="openAiReport()">Отчёт для ИИ</button>
+          </div>
+          <div class="sub-line"><span>Внешний доход (без долгов и переводов):</span><strong class="pos">+${s.externalIncome.toFixed(2)}</strong></div>
+          <div class="sub-line"><span>Расходы за месяц:</span><strong class="neg">−${s.expenses.toFixed(2)}</strong></div>
+          <div class="sub-line"><span>Внутренние переводы:</span><strong>${s.transfers.toFixed(2)}</strong></div>
+          <div class="sub-line"><span>Долги (дано / возвращено):</span><strong>${s.debtGiven.toFixed(2)} / ${s.debtReturned.toFixed(2)}</strong></div>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0;">Расходы по категориям</h3>
+          ${cats.length ? cats.map(([k, v]) => `
+            <div class="bar-row">
+              <div class="bar-head"><span>${k}</span><strong>${v.toFixed(2)}</strong></div>
+              <div class="bar-track"><div class="bar-fill" style="width:${Math.round((v / maxCat) * 100)}%"></div></div>
+            </div>
+          `).join('') : '<div class="tx-meta">Нет расходов за выбранный месяц</div>'}
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0;">Настройки профилей (тест)</h3>
+          <div class="row">
+            <button class="btn btn-ghost col" onclick="switchProfile('boy')">Профиль: ${state.profiles.boy.firstName}</button>
+            <button class="btn btn-ghost col" onclick="switchProfile('girl')">Профиль: ${state.profiles.girl.firstName}</button>
+          </div>
+          <div class="row" style="margin-top:8px;">
+            <input type="text" id="boyIdInput" value="${state.profiles.boy.id}" placeholder="Telegram ID профиля 1" />
+            <input type="text" id="girlIdInput" value="${state.profiles.girl.id}" placeholder="Telegram ID профиля 2" />
+          </div>
+          <button class="btn btn-ghost" style="width:100%;" onclick="saveIds()">Сохранить привязку ID</button>
+        </div>
+      `;
+    }
+
+    function switchProfile(p) {
+      state.activeProfile = p;
+      saveState();
+      render();
+    }
+
+    function saveIds() {
+      state.profiles.boy.id = document.getElementById('boyIdInput').value.trim();
+      state.profiles.girl.id = document.getElementById('girlIdInput').value.trim();
+      saveState();
+      showToast('ID сохранены');
+    }
+
+    function openAiReport() {
+      const s = buildMonthStats(state.currentMonth);
+      const pBoy = state.profiles.boy;
+      const pGirl = state.profiles.girl;
+
+      const lines = [
+        `ОТЧЁТ ДЛЯ ИИ-АНАЛИЗА — ${formatMonthLabel(state.currentMonth)}`,
+        `Внешний доход: ${s.externalIncome.toFixed(2)} (${pBoy.firstName}: ${s.byActor.boy.income.toFixed(2)}, ${pGirl.firstName}: ${s.byActor.girl.income.toFixed(2)})`,
+        `Расходы: ${s.expenses.toFixed(2)} (${pBoy.firstName}: ${s.byActor.boy.expense.toFixed(2)}, ${pGirl.firstName}: ${s.byActor.girl.expense.toFixed(2)})`,
+        `Внутренние переводы: ${s.transfers.toFixed(2)}`,
+        `Долги: дано ${s.debtGiven.toFixed(2)}, возвращено ${s.debtReturned.toFixed(2)}`,
+        `Накопления: ${state.savings.current.toFixed(2)} / ${state.savings.target.toFixed(2)}`,
+        '',
+        'ПО КАТЕГОРИЯМ:',
+        ...Object.entries(s.byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => `- ${k}: ${v.toFixed(2)}`),
+        '',
+        'ВСЕ ОПЕРАЦИИ ЗА МЕСЯЦ:',
+        ...s.txs.map(t => {
+          const sign = t.kind === 'income' ? '+' : '−';
+          const who = state.profiles[t.actor].firstName;
+          const extra = [t.mode, t.status, t.debtTarget ? `долг: ${t.debtTarget}` : '', t.note || ''].filter(Boolean).join(' | ');
+          return `[${t.date} ${t.time || ''}] ${who}: ${sign}${t.amount.toFixed(2)} — ${t.category} (${extra})`;
+        })
+      ];
+
+      document.getElementById('aiReportText').value = lines.join('\n');
+      document.getElementById('reportModal').classList.add('open');
+    }
+
+    function render() {
+      const profile = state.profiles[state.activeProfile];
+      document.body.dataset.theme = state.activeProfile;
+      document.getElementById('profileName').textContent = `${profile.firstName} ${profile.lastName}`.trim();
+      document.getElementById('monthLabel').textContent = formatMonthLabel(state.currentMonth);
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === state.activeTab);
+      });
+
+      const balances = computeBalances();
+      const app = document.getElementById('app');
+
+      if (state.activeTab === 'overview') app.innerHTML = renderOverview(balances);
+      else if (state.activeTab === 'cart') app.innerHTML = renderCart();
+      else if (state.activeTab === 'history') app.innerHTML = renderHistory();
+      else if (state.activeTab === 'report') app.innerHTML = renderReport();
+    }
+
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activeTab = btn.dataset.tab;
+        render();
+      });
+    });
+
+    document.getElementById('prevMonth').addEventListener('click', () => shiftMonth(-1));
+    document.getElementById('nextMonth').addEventListener('click', () => shiftMonth(1));
+    document.getElementById('refreshBtn').addEventListener('click', () => {
+      state = loadState();
+      render();
+      showToast('Данные обновлены');
+    });
+
+    document.getElementById('txCategory').addEventListener('change', onCategoryChange);
+    document.getElementById('txForm').addEventListener('submit', handleTxSubmit);
+
+    document.getElementById('overflowCancel').addEventListener('click', () => {
+      closeModal('overflowModal');
+      if (pendingOverflowResolver) pendingOverflowResolver(false);
+    });
+    document.getElementById('overflowConfirm').addEventListener('click', () => {
+      closeModal('overflowModal');
+      if (pendingOverflowResolver) pendingOverflowResolver(true);
+    });
+
+    document.getElementById('copyReportBtn').addEventListener('click', async () => {
+      const text = document.getElementById('aiReportText').value;
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('Отчёт скопирован');
+      } catch {
+        showToast('Выделите текст и скопируйте вручную');
+      }
+    });
+
+    syncTelegramUser();
+    render();
+  </script>
+</body>
+</html>
