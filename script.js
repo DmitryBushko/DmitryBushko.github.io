@@ -1,7 +1,7 @@
 const STORAGE_KEY = 'couple_budget_miniapp_split_v1';
 // Укажите URL вашего бэкенда (Apps Script / Cloudflare Worker).
 // Белый список ID и проверка initData должны находиться ТОЛЬКО на сервере.
-const API_URL = 'https://script.google.com/macros/s/AKfycbzdZRC05963VVET75x-yCwaJWXdW1I1BmFS_lHGsutcplXcWFYQjSGC6o3Ocua2f_8uRQ/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbwMIzRODM4b8nJRbcbT_s5vri-MYxHbFoqNQcC0Dnq8bYlN24UYCa5VdK-GVUvJKR_FEA/exec';
 // Если true — при отказе сервера (forbidden) или отсутствии initData в Telegram доступ закрывается.
 const REQUIRE_SERVER_AUTH = false;
 
