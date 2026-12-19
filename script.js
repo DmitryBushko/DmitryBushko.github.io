@@ -1,9 +1,6 @@
 const STORAGE_KEY = 'couple_budget_miniapp_split_v1';
-// Укажите URL вашего бэкенда (Apps Script / Cloudflare Worker).
-// Белый список ID и проверка initData должны находиться ТОЛЬКО на сервере.
 const API_URL = 'https://script.google.com/macros/s/AKfycbwMIzRODM4b8nJRbcbT_s5vri-MYxHbFoqNQcC0Dnq8bYlN24UYCa5VdK-GVUvJKR_FEA/exec';
-// Если true — при отказе сервера (forbidden) или отсутствии initData в Telegram доступ закрывается.
-const REQUIRE_SERVER_AUTH = false;
+const REQUIRE_SERVER_AUTH = true;
 
 const EXPENSE_CATEGORIES = [
   { id: 'rent', name: 'Аренда', mode: 'shared_auto', group: 'shared' },
@@ -87,7 +84,6 @@ function loadState() {
     if (!raw) return defaultState();
     const parsed = JSON.parse(raw);
     const base = defaultState();
-    // Не сохраняем сырые user_id в локальном состоянии
     const boy = { ...base.profiles.boy, ...(parsed.profiles?.boy || {}) };
     const girl = { ...base.profiles.girl, ...(parsed.profiles?.girl || {}) };
     delete boy.id;
@@ -148,8 +144,8 @@ async function pullFromSheet(showMsg = false) {
   }
 
   const initData = getInitData();
-  if (!initData && REQUIRE_SERVER_AUTH) {
-    setLocked(true);
+  if (!initData) {
+    if (REQUIRE_SERVER_AUTH) setLocked(true);
     return;
   }
 
@@ -159,14 +155,22 @@ async function pullFromSheet(showMsg = false) {
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action: 'pull', initData })
     });
-    const data = await res.json();
+
+    const rawText = await res.text();
+    let data;
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      if (showMsg) showToast('Ответ сервера не JSON');
+      return;
+    }
 
     if (!data.ok) {
       if (data.error === 'forbidden') {
         setLocked(true);
         return;
       }
-      if (showMsg) showToast('Ошибка авторизации');
+      if (showMsg) showToast(`Ошибка: ${data.error || 'auth'}${data.message ? ' — ' + data.message : ''}`);
       return;
     }
 
@@ -233,19 +237,18 @@ async function pushToSheet(payload) {
         showToast(`Ошибка таблицы: ${data.error || 'unknown'}${data.message ? ' — ' + data.message : ''}`);
       }
     }
-  } catch (err) {
+  } catch {
     showToast('Сохранено локально (нет связи)');
   }
 }
 
-
 function showToast(msg) {
-  if (!isAccessAllowed) return;
   const el = document.getElementById('toast');
+  if (!el) return;
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => el.classList.remove('show'), 2800);
+  showToast._t = setTimeout(() => el.classList.remove('show'), 3500);
 }
 
 function todayISO() {
@@ -446,7 +449,7 @@ async function handleTxSubmit(e) {
   saveState();
 
   const notifyEvent = status === 'pending' ? 'shared_confirm' : (personalOverflow ? 'personal_overflow' : '');
-  pushToSheet({
+  await pushToSheet({
     action: 'add_tx',
     tx: newTx,
     notifyEvent,
@@ -794,7 +797,7 @@ function openAiReport() {
     })
   ];
 
-  document.getElementById('aiReportText').value = lines.join('');
+  document.getElementById('aiReportText').value = lines.join('\n');
   document.getElementById('reportModal').classList.add('open');
 }
 
@@ -828,12 +831,9 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
 
 document.getElementById('prevMonth').addEventListener('click', () => shiftMonth(-1));
 document.getElementById('nextMonth').addEventListener('click', () => shiftMonth(1));
-document.getElementById('refreshBtn').addEventListener('click', () => {
-  pullFromSheet(true);
-});
-
-document.getElementById('txCategory').addEventListener('change', onCategoryChange);
+document.getElementById('refreshBtn').addEventListener('click', () => pullFromSheet(true));
 document.getElementById('txForm').addEventListener('submit', handleTxSubmit);
+document.getElementById('txCategory').addEventListener('change', onCategoryChange);
 
 document.getElementById('overflowCancel').addEventListener('click', () => {
   closeModal('overflowModal');
@@ -843,11 +843,10 @@ document.getElementById('overflowConfirm').addEventListener('click', () => {
   closeModal('overflowModal');
   if (pendingOverflowResolver) pendingOverflowResolver(true);
 });
-
 document.getElementById('copyReportBtn').addEventListener('click', async () => {
-  const text = document.getElementById('aiReportText').value;
+  const txt = document.getElementById('aiReportText').value;
   try {
-    await navigator.clipboard.writeText(text);
+    await navigator.clipboard.writeText(txt);
     showToast('Отчёт скопирован');
   } catch {
     showToast('Выделите текст и скопируйте вручную');
