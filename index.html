@@ -1,97 +1,142 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Семейный бюджет — Telegram Mini App</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Семейный бюджет</title>
+  <link rel="stylesheet" href="style.css" />
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="./style.css" />
 </head>
-<body data-theme="boy">
-  <section class="lock-screen" id="lockScreen" aria-live="polite">
-    <div class="lock-card">
-      <div class="lock-icon">🔒</div>
-      <h1 class="lock-title">Доступ закрыт</h1>
-      <p class="lock-desc">Это приватное приложение для двоих. Проверка доступа выполняется на сервере.</p>
-      <button class="btn btn-ghost" style="width:100%;" onclick="closeTelegramApp()">Закрыть</button>
+<body data-role="boy" data-theme="dark">
+  <div id="toast" class="toast"></div>
+
+  <!-- Экран входа / выбора роли -->
+  <section id="authGate" class="auth-gate">
+    <div class="auth-card">
+      <div class="auth-badge">Семейный бюджет</div>
+      <h2 id="authTitle">Вход в аккаунт пары</h2>
+      <p id="authSubtitle" class="muted">Логин и пароль задаются в таблице администратором. После входа приложение запомнит ваш Telegram.</p>
+
+      <form id="loginForm" class="auth-form">
+        <label class="field-label">Логин пары</label>
+        <input type="text" id="authLogin" autocomplete="username" placeholder="Например, dmitry" required />
+        <label class="field-label">Пароль пары</label>
+        <input type="password" id="authPassword" autocomplete="current-password" placeholder="Введите пароль" required />
+        <button type="submit" class="btn btn-primary">Продолжить</button>
+      </form>
+
+      <div id="roleStep" class="role-step hidden">
+        <p class="muted">Выберите вашу роль — от неё зависит стиль интерфейса:</p>
+        <div class="role-grid">
+          <button type="button" id="pickBoyBtn" class="role-card">
+            <span class="role-emoji">🕶️</span>
+            <strong>Я парень</strong>
+            <small id="boyTakenHint">Строгий интерфейс</small>
+          </button>
+          <button type="button" id="pickGirlBtn" class="role-card">
+            <span class="role-emoji">🌸</span>
+            <strong>Я девушка</strong>
+            <small id="girlTakenHint">Милый интерфейс</small>
+          </button>
+        </div>
+        <button type="button" id="backToLoginBtn" class="btn btn-ghost" style="margin-top:12px;">Назад</button>
+      </div>
     </div>
   </section>
 
-  <header class="topbar">
-    <div class="profile-badge" id="profileBadge">
-      <span class="dot"></span>
-      <span id="profileName">Загрузка...</span>
-    </div>
-    <div class="month-nav">
-      <button class="icon-btn" id="prevMonth">‹</button>
-      <span id="monthLabel">Декабрь 2026</span>
-      <button class="icon-btn" id="nextMonth">›</button>
-      <button class="icon-btn" id="refreshBtn" title="Синхронизировать">↻</button>
-    </div>
-  </header>
-
-  <div class="toast" id="toast"></div>
-
-  <main class="container" id="app"></main>
-
-  <nav class="bottom-nav">
-    <button class="nav-btn active" data-tab="overview">🏠<span>Обзор</span></button>
-    <button class="nav-btn" data-tab="cart">🛒<span>Корзина</span></button>
-    <button class="nav-btn" data-tab="history">🕒<span>История</span></button>
-    <button class="nav-btn" data-tab="report">📊<span>Отчёт</span></button>
-  </nav>
-
-  <!-- Модалка добавления операции -->
-  <div class="modal-backdrop" id="txModal">
-    <div class="modal">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <h3 id="txModalTitle" style="margin:0;">Новая операция</h3>
-        <button class="icon-btn" onclick="closeModal('txModal')">Закрыть</button>
+  <!-- Основной интерфейс -->
+  <div id="appShell" class="app-shell hidden">
+    <header class="topbar">
+      <div class="pair-pill">
+        <span class="dot"></span>
+        <span id="pairHeaderText">Загрузка...</span>
       </div>
-      <form id="txForm">
-        <input type="number" step="0.01" min="0.01" id="txAmount" placeholder="Сумма" required />
-        <select id="txCategory"></select>
-        <input type="text" id="txCustomCategory" placeholder="Укажите название (для «Другое»)" style="display:none;" />
-        <div id="txModeWrap" style="display:none;">
-          <select id="txMode">
-            <option value="shared_auto">Общее (без подтверждения)</option>
-            <option value="shared_confirm">Вместе (запрос на подтверждение)</option>
-            <option value="personal">Личное (без запроса)</option>
-          </select>
+      <div class="topbar-actions">
+        <button type="button" id="monthPrev" class="icon-btn" aria-label="Предыдущий месяц">‹</button>
+        <span id="monthLabel" class="month-label">Декабрь 2026 г.</span>
+        <button type="button" id="monthNext" class="icon-btn" aria-label="Следующий месяц">›</button>
+        <button type="button" id="themeToggleBtn" class="icon-btn" title="Сменить тему">🌓</button>
+        <button type="button" id="refreshBtn" class="icon-btn" title="Обновить">↻</button>
+      </div>
+    </header>
+
+    <main id="app" class="app-main"></main>
+
+    <nav class="bottom-nav">
+      <button type="button" class="nav-btn active" data-tab="overview">🏠<span>Обзор</span></button>
+      <button type="button" class="nav-btn" data-tab="cart">🛒<span>Корзина</span></button>
+      <button type="button" class="nav-btn" data-tab="history">🕒<span>История</span></button>
+      <button type="button" class="nav-btn" data-tab="report">📊<span>Отчёт</span></button>
+    </nav>
+  </div>
+
+  <!-- Кастомное bottom-sheet меню выбора траты / дохода -->
+  <div id="txSheet" class="sheet-backdrop" onclick="onSheetBackdropClick(event)">
+    <div class="sheet-panel">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head">
+        <h3 id="txSheetTitle">Новая операция</h3>
+        <button type="button" class="icon-btn" onclick="closeTxSheet()">✕</button>
+      </div>
+
+      <form id="txForm" class="sheet-form">
+        <div class="field-label">Сумма</div>
+        <input type="number" step="0.01" min="0.01" id="txAmount" placeholder="0.00" required />
+
+        <div class="field-label">Категория</div>
+        <div id="categoryTiles" class="tile-grid"></div>
+
+        <div id="customCatWrap" class="hidden">
+          <input type="text" id="txCustomCategory" placeholder="Своя категория" />
         </div>
-        <input type="text" id="txDebtTarget" placeholder="Кому дали в долг / от кого возврат" style="display:none;" />
-        <input type="date" id="txDate" required />
-        <div class="tx-meta" style="margin-top:-6px;margin-bottom:10px;">По умолчанию — сегодня</div>
-        <input type="text" id="txNote" placeholder="Комментарий (необязательно)" />
-        <button class="btn btn-primary" type="submit">Сохранить</button>
+
+        <div id="modeWrap">
+          <div class="field-label">Режим списания</div>
+          <div class="mode-pills" id="modePills">
+            <button type="button" class="pill-btn" data-mode="shared_auto">Общее</button>
+            <button type="button" class="pill-btn" data-mode="shared_confirm">Вместе</button>
+            <button type="button" class="pill-btn" data-mode="personal">Личное</button>
+          </div>
+        </div>
+
+        <div id="debtWrap" class="hidden">
+          <input type="text" id="txDebtTarget" placeholder="Кому / от кого долг" />
+        </div>
+
+        <div class="row-2">
+          <input type="date" id="txDate" />
+          <input type="text" id="txNote" placeholder="Комментарий" />
+        </div>
+
+        <button type="submit" class="btn btn-primary" id="txSubmitBtn">Сохранить</button>
       </form>
     </div>
   </div>
 
-  <!-- Модалка перелива / перерасхода -->
-  <div class="modal-backdrop" id="overflowModal">
-    <div class="modal">
-      <h3 style="margin-top:0;">Предупреждение по балансу</h3>
-      <p id="overflowText" style="line-height:1.5;"></p>
-      <div class="row">
-        <button class="btn btn-ghost col" id="overflowCancel">Отменить</button>
-        <button class="btn btn-primary col" id="overflowConfirm">Подтвердить и списать</button>
+  <!-- Модалка подтверждения перерасхода -->
+  <div id="overflowModal" class="sheet-backdrop">
+    <div class="sheet-panel compact">
+      <h3>Внимание</h3>
+      <p id="overflowText" class="muted"></p>
+      <div class="row-2">
+        <button type="button" id="overflowCancel" class="btn btn-ghost">Отмена</button>
+        <button type="button" id="overflowConfirm" class="btn btn-primary">Подтвердить</button>
       </div>
     </div>
   </div>
 
   <!-- Модалка отчёта для ИИ -->
-  <div class="modal-backdrop" id="reportModal">
-    <div class="modal">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <h3 style="margin:0;">Полный отчёт для ИИ-анализа</h3>
-        <button class="icon-btn" onclick="closeModal('reportModal')">Закрыть</button>
+  <div id="reportModal" class="sheet-backdrop" onclick="if(event.target===this)closeReportModal()">
+    <div class="sheet-panel compact">
+      <div class="sheet-head">
+        <h3>Отчёт для ИИ</h3>
+        <button type="button" class="icon-btn" onclick="closeReportModal()">✕</button>
       </div>
-      <textarea id="aiReportText" rows="18" readonly style="font-size:12px;line-height:1.45;"></textarea>
-      <button class="btn btn-primary" id="copyReportBtn">Скопировать отчёт</button>
+      <textarea id="aiReportText" rows="12" readonly></textarea>
+      <button type="button" id="copyReportBtn" class="btn btn-primary" style="margin-top:10px;">Скопировать отчёт</button>
     </div>
   </div>
 
-  <script src="./script.js"></script>
+  <script src="script.js"></script>
 </body>
 </html>
